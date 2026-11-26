@@ -1,0 +1,91 @@
+enable
+configure terminal
+hostname ROUTER-B
+no ip domain-lookup
+ip domain-name campus.local
+enable secret CHANGE_ME
+username admin privilege 15 secret CHANGE_ME
+service password-encryption
+banner motd ^Authorized access only.^
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+ip access-list standard SSH-ONLY
+ permit 10.10.5.0 0.0.0.63
+ permit 10.10.5.144 0.0.0.15
+ permit 10.10.5.160 0.0.0.15
+line con 0
+ logging synchronous
+ login local
+line vty 0 15
+ access-class SSH-ONLY in
+ transport input ssh
+ login local
+ip access-list extended STUDENT-IN
+ permit tcp any 10.10.5.0 0.0.0.63 established
+ permit icmp any 10.10.5.0 0.0.0.63 echo-reply
+ permit tcp any 10.10.5.144 0.0.0.15 established
+ permit icmp any 10.10.5.144 0.0.0.15 echo-reply
+ permit tcp any 10.10.5.160 0.0.0.15 established
+ permit icmp any 10.10.5.160 0.0.0.15 echo-reply
+ deny ip any 10.10.5.0 0.0.0.63
+ deny ip any 10.10.5.144 0.0.0.15
+ deny ip any 10.10.5.160 0.0.0.15
+ permit ip any any
+ip dhcp excluded-address 10.10.3.1 10.10.3.10
+ip dhcp excluded-address 10.10.4.129 10.10.4.138
+ip dhcp excluded-address 10.10.5.65 10.10.5.74
+ip dhcp pool STUDENTS-B
+ network 10.10.3.0 255.255.255.0
+ default-router 10.10.3.1
+ dns-server 10.10.5.138
+ domain-name campus.local
+ip dhcp pool STAFF-B
+ network 10.10.4.128 255.255.255.128
+ default-router 10.10.4.129
+ dns-server 10.10.5.138
+ domain-name campus.local
+ip dhcp pool LAB
+ network 10.10.5.64 255.255.255.192
+ default-router 10.10.5.65
+ dns-server 10.10.5.138
+ domain-name campus.local
+interface GigabitEthernet0/0/0
+ description Link to EDGE-R1
+ ip address 10.10.255.6 255.255.255.252
+ no shutdown
+interface GigabitEthernet0/0/1
+ description Trunk to DIST-B
+ no ip address
+ no shutdown
+interface GigabitEthernet0/0/1.120
+ description STUDENTS-B gateway
+ encapsulation dot1Q 120
+ ip address 10.10.3.1 255.255.255.0
+ ip access-group STUDENT-IN in
+interface GigabitEthernet0/0/1.110
+ description STAFF-B gateway
+ encapsulation dot1Q 110
+ ip address 10.10.4.129 255.255.255.128
+interface GigabitEthernet0/0/1.130
+ description LAB gateway
+ encapsulation dot1Q 130
+ ip address 10.10.5.65 255.255.255.192
+ ip access-group STUDENT-IN in
+interface GigabitEthernet0/0/1.199
+ description MGMT-B gateway
+ encapsulation dot1Q 199
+ ip address 10.10.5.161 255.255.255.240
+interface GigabitEthernet0/0/1.999
+ description Native VLAN, no IP
+ encapsulation dot1Q 999 native
+router ospf 1
+ router-id 3.3.3.3
+ passive-interface default
+ no passive-interface GigabitEthernet0/0/0
+ network 10.10.3.0 0.0.0.255 area 0
+ network 10.10.4.128 0.0.0.127 area 0
+ network 10.10.5.64 0.0.0.63 area 0
+ network 10.10.5.160 0.0.0.15 area 0
+ network 10.10.255.4 0.0.0.3 area 0
+end
+write memory

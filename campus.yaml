@@ -1,0 +1,67 @@
+# Campus network specification: the single source of truth.
+# netgen reads this, plans the addressing and writes every device config.
+
+campus:
+  name: Campus
+  domain: campus.local
+  address_block: 10.10.0.0/16     # all internal subnets come from here
+  growth_margin: 0.25             # size each subnet for 25 % more hosts than today
+  isp_link: 203.0.113.0/30        # documentation range standing in for the ISP
+
+# Host requirements per VLAN. 'site' says which device routes the VLAN.
+vlans:
+  - {id: 10,  name: STAFF-A,    site: core-a, hosts: 60}
+  - {id: 20,  name: STUDENTS-A, site: core-a, hosts: 200, policy: student}
+  - {id: 30,  name: ADMIN,      site: core-a, hosts: 40,  policy: admin}
+  - {id: 40,  name: WIFI,       site: core-a, hosts: 250, policy: student}
+  - {id: 50,  name: SERVERS,    site: core-a, hosts: 10,  dhcp: false}
+  - {id: 99,  name: MGMT-A,     site: core-a, hosts: 10,  dhcp: false, mgmt: true}
+  - {id: 110, name: STAFF-B,    site: router-b, hosts: 60}
+  - {id: 120, name: STUDENTS-B, site: router-b, hosts: 200, policy: student}
+  - {id: 130, name: LAB,        site: router-b, hosts: 40,  policy: student}
+  - {id: 199, name: MGMT-B,     site: router-b, hosts: 10,  dhcp: false, mgmt: true}
+
+native_vlan: 999                  # unused VLAN as native on every trunk
+
+# Layer-3 devices
+routers:
+  edge:
+    hostname: EDGE-R1
+    model: ISR4331
+    wan: {if: GigabitEthernet0/0/0}
+    links:
+      core-a:   {if: GigabitEthernet0/0/1, peer_if: GigabitEthernet1/0/24}
+      router-b: {if: GigabitEthernet0/0/2, peer_if: GigabitEthernet0/0/0}
+  core-a:
+    hostname: CORE-A
+    model: Catalyst3650          # multilayer switch: inter-VLAN routing with SVIs
+    trunks: [GigabitEthernet1/0/1, GigabitEthernet1/0/2, GigabitEthernet1/0/3]
+  router-b:
+    hostname: ROUTER-B
+    model: ISR4331               # router-on-a-stick: one trunk, one subinterface per VLAN
+    trunk: GigabitEthernet0/0/1
+
+# Layer-2 access switches (Catalyst 2960, 24 FastEthernet + 2 Gigabit uplinks)
+switches:
+  - {hostname: ACC-A1, uplink_to: core-a, uplink: GigabitEthernet0/1, parent_port: GigabitEthernet1/0/1,
+     ports: {STAFF-A: "1-6", STUDENTS-A: "7-18", ADMIN: "19-22", WIFI: "23"}}
+  - {hostname: ACC-A2, uplink_to: core-a, uplink: GigabitEthernet0/1, parent_port: GigabitEthernet1/0/2,
+     ports: {STAFF-A: "1-6", STUDENTS-A: "7-20", WIFI: "23"}}
+  - {hostname: ACC-A3, uplink_to: core-a, uplink: GigabitEthernet0/1, parent_port: GigabitEthernet1/0/3,
+     ports: {STAFF-A: "1-4", STUDENTS-A: "5-16", SERVERS: "17-20", WIFI: "23"}}
+  - {hostname: DIST-B, uplink_to: router-b, uplink: GigabitEthernet0/1, parent_port: GigabitEthernet0/0/1,
+     downlinks: [GigabitEthernet0/2, FastEthernet0/24], ports: {}}
+  - {hostname: ACC-B1, uplink_to: DIST-B, uplink: GigabitEthernet0/1, parent_port: GigabitEthernet0/2,
+     ports: {STAFF-B: "1-8", STUDENTS-B: "9-22"}}
+  - {hostname: ACC-B2, uplink_to: DIST-B, uplink: GigabitEthernet0/1, parent_port: FastEthernet0/24,
+     ports: {LAB: "1-12", STAFF-B: "13-16", STUDENTS-B: "17-22"}}
+
+# Access policy (enforced with inbound extended ACLs on the gateways)
+policy:
+  student_denied: [ADMIN, MGMT-A, MGMT-B]   # students and Wi-Fi may not reach these
+  ssh_from: [ADMIN, MGMT-A, MGMT-B]          # only these subnets may SSH to devices
+
+# Servers with fixed addresses (host number inside the SERVERS subnet)
+servers:
+  - {name: DNS, host: 10}
+  - {name: WEB,      host: 11}

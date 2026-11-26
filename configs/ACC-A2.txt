@@ -1,0 +1,78 @@
+enable
+configure terminal
+hostname ACC-A2
+no ip domain-lookup
+ip domain-name campus.local
+enable secret CHANGE_ME
+username admin privilege 15 secret CHANGE_ME
+service password-encryption
+banner motd ^Authorized access only.^
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+ip access-list standard SSH-ONLY
+ permit 10.10.5.0 0.0.0.63
+ permit 10.10.5.144 0.0.0.15
+ permit 10.10.5.160 0.0.0.15
+line con 0
+ logging synchronous
+ login local
+line vty 0 15
+ access-class SSH-ONLY in
+ transport input ssh
+ login local
+vlan 10
+ name STAFF-A
+vlan 20
+ name STUDENTS-A
+vlan 40
+ name WIFI
+vlan 99
+ name MGMT-A
+vlan 999
+ name NATIVE-UNUSED
+interface range FastEthernet0/1 - 6
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ no shutdown
+interface range FastEthernet0/7 - 20
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ no shutdown
+interface FastEthernet0/23
+ switchport mode access
+ switchport access vlan 40
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+interface GigabitEthernet0/1
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan 10,20,40,99
+ no shutdown
+interface FastEthernet0/21
+ description unused
+ shutdown
+interface FastEthernet0/22
+ description unused
+ shutdown
+interface FastEthernet0/24
+ description unused
+ shutdown
+interface Vlan99
+ ip address 10.10.5.147 255.255.255.240
+ no shutdown
+ip default-gateway 10.10.5.145
+end
+write memory
